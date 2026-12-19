@@ -83,6 +83,7 @@ runs:
       shell: bash
       run: |
         body="$(cat "$OUT/comment.md")
+
         Report: $ARTIFACT_URL (download it, open index.html and use Copy into Figma on any page)."
         id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate --jq '.[] | select(.body | startswith("<!-- lofting-action -->")) | .id' | tail -n 1)
         if [ -n "$id" ]; then

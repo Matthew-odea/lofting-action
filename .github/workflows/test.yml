@@ -28,4 +28,5 @@ jobs:
             /privacy/
             /blog/
           pages: true
+          width: 1280
       - run: 'echo "Changed: ${{ steps.lofting.outputs.changed }}, report: ${{ steps.lofting.outputs.artifact-url }} ${{ steps.lofting.outputs.pages-url }}"'
