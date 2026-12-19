@@ -69,6 +69,7 @@ runs:
         PLAYWRIGHT_VERSION: 1.66.1
         ARTIFACT_NAME: ${{ inputs.artifact-name }}
         BASE_REF: ${{ github.base_ref }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         WORKFLOW_REF: ${{ github.workflow_ref }}
         GH_TOKEN: ${{ inputs.github-token }}
 

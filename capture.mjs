@@ -86,7 +86,7 @@ function main() {
 }
 
 const status = (p) => p.error ? `failed: ${p.error}` : p.status || '';
-const where = () => env.GITHUB_SHA ? ` at ${env.GITHUB_SHA.slice(0, 7)}` : '';
+const where = () => env.HEAD_SHA ? ` at ${env.HEAD_SHA.slice(0, 7)}` : '';
 
 function comment(pages, base) {
   const lines = ['<!-- lofting-action -->', `**Lofting** captured ${pages.length} page${pages.length === 1 ? '' : 's'}${where()}.`, ''];
