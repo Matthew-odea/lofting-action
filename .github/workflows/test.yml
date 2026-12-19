@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: node test.mjs
+      - run: node test.mjs && (command -v compare || echo 'No ImageMagick')
       - id: lofting
         uses: ./
         with:
@@ -26,5 +26,6 @@ jobs:
             /
             /features/
             /privacy/
+            /blog/
           pages: true
       - run: 'echo "Changed: ${{ steps.lofting.outputs.changed }}, report: ${{ steps.lofting.outputs.artifact-url }} ${{ steps.lofting.outputs.pages-url }}"'
