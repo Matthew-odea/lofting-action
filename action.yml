@@ -32,7 +32,7 @@ inputs:
   lofting-version:
     description: The version of the lofting npm package to capture with.
     required: false
-    default: 0.1.5
+    default: 0.1.6
   github-token:
     description: Reads the base branch's last run and writes the pull request comment.
     required: false
@@ -66,6 +66,8 @@ runs:
         BASE_URL: ${{ inputs.base-url }}
         WIDTH: ${{ inputs.width }}
         LOFTING_VERSION: ${{ inputs.lofting-version }}
+        # CI runs aren't people: keep them out of Lofting's anonymous usage counts. The variable, unlike --no-count, works with any lofting-version.
+        LOFTING_NO_COUNT: '1'
         PLAYWRIGHT_VERSION: 1.66.1
         ARTIFACT_NAME: ${{ inputs.artifact-name }}
         BASE_REF: ${{ github.base_ref }}

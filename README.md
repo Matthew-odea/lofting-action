@@ -71,7 +71,7 @@ jobs:
 | `comment` | `true` | Comment on pull requests |
 | `pages` | `false` | Also deploy the report to GitHub Pages (not from pull requests). Needs `pages: write` and `id-token: write`, and Pages set to deploy from GitHub Actions |
 | `artifact-name` | `lofting-report` | The name the report is uploaded as |
-| `lofting-version` | `0.1.5` | The `lofting` npm package's version |
+| `lofting-version` | `0.1.6` | The `lofting` npm package's version |
 | `github-token` | `github.token` | Reads the base branch's runs and writes the comment |
 
 Outputs: `report-dir`, `artifact-url`, `pages-url` and `changed` (how many pages look different).
