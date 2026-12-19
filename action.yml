@@ -1,0 +1,112 @@
+name: 'Lofting: copy pages into Figma'
+description: Capture your app's pages on every run, as screenshots and a report with a "Copy into Figma" button per page.
+author: Lofting
+branding:
+  icon: copy
+  color: purple
+
+inputs:
+  urls:
+    description: The pages to capture, one per line. Full addresses, or paths joined to base-url.
+    required: true
+  base-url:
+    description: The address the paths in urls are joined to, such as a preview deploy's address.
+    required: false
+    default: ''
+  width:
+    description: The browser window's width in pixels.
+    required: false
+    default: '1440'
+  comment:
+    description: On a pull request, comment with the pages and which changed since the base branch's last run.
+    required: false
+    default: 'true'
+  pages:
+    description: Also deploy the report to GitHub Pages (not on pull requests). Needs the pages and id-token permissions.
+    required: false
+    default: 'false'
+  artifact-name:
+    description: The name of the workflow artifact the report is uploaded as.
+    required: false
+    default: lofting-report
+  lofting-version:
+    description: The version of the lofting npm package to capture with.
+    required: false
+    default: 0.1.5
+  github-token:
+    description: Reads the base branch's last run and writes the pull request comment.
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  report-dir:
+    description: The folder holding the report (index.html), the screenshots and pages.json.
+    value: ${{ steps.capture.outputs.dir }}
+  artifact-url:
+    description: Where to download the report.
+    value: ${{ steps.upload.outputs.artifact-url }}
+  pages-url:
+    description: The report on GitHub Pages, when pages is true.
+    value: ${{ steps.deploy.outputs.page_url }}
+  changed:
+    description: How many pages look different since the base branch's last run.
+    value: ${{ steps.capture.outputs.changed }}
+
+runs:
+  using: composite
+  steps:
+    - id: capture
+      shell: bash
+      run: |
+        echo "dir=$OUT" >> "$GITHUB_OUTPUT"
+        node "$GITHUB_ACTION_PATH/capture.mjs"
+      env:
+        OUT: ${{ runner.temp }}/lofting-report
+        URLS: ${{ inputs.urls }}
+        BASE_URL: ${{ inputs.base-url }}
+        WIDTH: ${{ inputs.width }}
+        LOFTING_VERSION: ${{ inputs.lofting-version }}
+        PLAYWRIGHT_VERSION: 1.66.1
+        ARTIFACT_NAME: ${{ inputs.artifact-name }}
+        BASE_REF: ${{ github.base_ref }}
+        WORKFLOW_REF: ${{ github.workflow_ref }}
+        GH_TOKEN: ${{ inputs.github-token }}
+
+    - id: upload
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ runner.temp }}/lofting-report
+        if-no-files-found: error
+
+    - if: inputs.comment == 'true' && github.event_name == 'pull_request'
+      shell: bash
+      run: |
+        body="$(cat "$OUT/comment.md")
+        Report: $ARTIFACT_URL (download it, open index.html and use Copy into Figma on any page)."
+        id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate --jq '.[] | select(.body | startswith("<!-- lofting-action -->")) | .id' | tail -n 1)
+        if [ -n "$id" ]; then
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" > /dev/null
+        else
+          gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$body" > /dev/null
+        fi
+      env:
+        OUT: ${{ runner.temp }}/lofting-report
+        ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+        PR: ${{ github.event.pull_request.number }}
+        GH_TOKEN: ${{ inputs.github-token }}
+
+    - if: inputs.pages == 'true' && github.event_name != 'pull_request'
+      uses: actions/upload-pages-artifact@v5
+      with:
+        path: ${{ runner.temp }}/lofting-report
+
+    - id: deploy
+      if: inputs.pages == 'true' && github.event_name != 'pull_request'
+      uses: actions/deploy-pages@v5
+
+    - if: steps.capture.outputs.failed != '0'
+      shell: bash
+      run: |
+        echo "::error::Lofting couldn't capture ${{ steps.capture.outputs.failed }} page(s); see the capture step's log."
+        exit 1

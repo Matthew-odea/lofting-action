@@ -1,0 +1,30 @@
+# Runs the action on lofting.dev: on main it deploys the report to GitHub Pages, on a pull request it comments.
+name: Test
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: write
+  pages: write
+  id-token: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: node test.mjs
+      - id: lofting
+        uses: ./
+        with:
+          base-url: https://lofting.dev
+          urls: |
+            /
+            /features/
+            /privacy/
+          pages: true
+      - run: 'echo "Changed: ${{ steps.lofting.outputs.changed }}, report: ${{ steps.lofting.outputs.artifact-url }} ${{ steps.lofting.outputs.pages-url }}"'

@@ -1,0 +1,25 @@
+# .github/workflows/lofting.yml: captures your pages into a Figma-ready report on every push to main and every
+# pull request. Replace the addresses with your own.
+name: Lofting
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+  actions: read         # to find main's last run, for the comparison
+  pull-requests: write  # to comment on pull requests
+
+jobs:
+  lofting:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: Matthew-odea/lofting-action@v1
+        with:
+          # Your production site on main. On a pull request, your preview deploy's address, if you have one.
+          base-url: ${{ github.event_name == 'pull_request' && format('https://pr-{0}.preview.example.com', github.event.number) || 'https://example.com' }}
+          urls: |
+            /
+            /pricing/
+            /sign-in/
