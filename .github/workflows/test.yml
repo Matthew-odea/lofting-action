@@ -1,4 +1,5 @@
-# Runs the action on lofting.dev: on main it deploys the report to GitHub Pages, on a pull request it comments.
+# Runs the action on lofting.dev, compared with examples/tokens.json: on main it deploys the report to GitHub Pages, on a
+# pull request it comments.
 name: Test
 on:
   push:
@@ -29,4 +30,5 @@ jobs:
             /blog/
           pages: true
           width: 1280
-      - run: 'echo "Changed: ${{ steps.lofting.outputs.changed }}, report: ${{ steps.lofting.outputs.artifact-url }} ${{ steps.lofting.outputs.pages-url }}"'
+          tokens: examples/tokens.json
+      - run: 'echo "Changed: ${{ steps.lofting.outputs.changed }}, not in the library: ${{ steps.lofting.outputs.drift }}, report: ${{ steps.lofting.outputs.artifact-url }} ${{ steps.lofting.outputs.pages-url }}"; test -n "${{ steps.lofting.outputs.drift }}"'

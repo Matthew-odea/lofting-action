@@ -33,6 +33,18 @@ inputs:
     description: The version of the lofting npm package to capture with.
     required: false
     default: 0.1.7
+  figma-file:
+    description: A Figma library file's link or key. Each page's colours, text styles and UI components are compared with the library's published styles and components (and colour variables, on Figma's Enterprise plan). Needs figma-token.
+    required: false
+    default: ''
+  figma-token:
+    description: A Figma personal access token that can read figma-file, from a secret. Scopes library_content:read and file_content:read; add file_variables:read on Enterprise for variables.
+    required: false
+    default: ''
+  tokens:
+    description: A JSON file in your repository of colours, text styles and component names to compare each page with, instead of or as well as figma-file. Needs actions/checkout first.
+    required: false
+    default: ''
   github-token:
     description: Reads the base branch's last run and writes the pull request comment.
     required: false
@@ -51,6 +63,9 @@ outputs:
   changed:
     description: How many pages look different since the base branch's last run.
     value: ${{ steps.capture.outputs.changed }}
+  drift:
+    description: How many colours, text styles and components the pages use that the library hasn't got, page by page, when figma-file or tokens is set.
+    value: ${{ steps.capture.outputs.drift }}
 
 runs:
   using: composite
@@ -74,6 +89,9 @@ runs:
         HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         WORKFLOW_REF: ${{ github.workflow_ref }}
         GH_TOKEN: ${{ inputs.github-token }}
+        FIGMA_FILE: ${{ inputs.figma-file }}
+        FIGMA_TOKEN: ${{ inputs.figma-token }}
+        TOKENS: ${{ inputs.tokens }}
 
     - id: upload
       uses: actions/upload-artifact@v7
