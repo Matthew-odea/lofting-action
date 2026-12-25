@@ -3,7 +3,8 @@
 // Settings come from action.yml as environment variables.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { compare, details, fromFigma, fromTokens, summary, used } from './drift.mjs';
 
 const env = process.env;
 const OUT = env.OUT;
@@ -62,19 +63,54 @@ function differs(a, b) {
   }
 }
 
-function main() {
+// The library to compare pages with, from the figma-file and tokens inputs; null when neither is given.
+async function library() {
+  if (!env.FIGMA_FILE && !env.TOKENS) return null;
+  const lib = { colors: [], fonts: [], components: [], notes: [], from: [] };
+  const merge = (more, from) => {
+    for (const k of ['colors', 'fonts', 'components', 'notes']) lib[k].push(...more[k]);
+    lib.from.push(from);
+  };
+  if (env.FIGMA_FILE) {
+    if (!env.FIGMA_TOKEN) lib.notes.push('figma-file needs figma-token: a Figma personal access token, from a secret.');
+    else merge(await fromFigma(env.FIGMA_FILE, env.FIGMA_TOKEN), 'the Figma file');
+  }
+  if (env.TOKENS) {
+    try {
+      merge(fromTokens(JSON.parse(readFileSync(resolve(env.GITHUB_WORKSPACE || '.', env.TOKENS), 'utf8'))), env.TOKENS);
+    } catch (err) {
+      lib.notes.push(`Couldn't read ${env.TOKENS}: ${err.message}`);
+    }
+  }
+  for (const note of lib.notes) console.log(`::warning::${note}`);
+  const n = (count, one) => `${count} ${one}${count === 1 ? '' : 's'}`;
+  lib.about = `Compared with ${n(lib.colors.length, 'colour')}, ${n(lib.fonts.length, 'text style')} and ${n(new Set(lib.components).size, 'component')} from ${lib.from.join(' and ') || 'no library'}.`;
+  console.log(lib.about);
+  return lib;
+}
+
+async function main() {
   const entries = pagesOf(env.URLS, env.BASE_URL);
   if (!entries.length) throw new Error('Give at least one page in the urls input.');
   rmSync(OUT, { recursive: true, force: true });
   mkdirSync(join(OUT, 'snapshots'), { recursive: true });
   const base = baseRun();
+  const lib = await library();
   const pages = [];
   for (const p of entries) {
     console.log(`Capturing ${p.url}`);
     try {
       const file = join(OUT, `${p.slug}.html`);
       console.log(run('npx', ['-y', `lofting@${env.LOFTING_VERSION}`, p.url, '--width', width, '--out', file]).trim());
-      writeFileSync(join(OUT, 'snapshots', `${p.slug}.js`), `snapshots[${JSON.stringify(p.slug)}] = ${JSON.stringify(readFileSync(file, 'utf8'))};\n`);
+      const html = readFileSync(file, 'utf8');
+      writeFileSync(join(OUT, 'snapshots', `${p.slug}.js`), `snapshots[${JSON.stringify(p.slug)}] = ${JSON.stringify(html)};\n`);
+      if (lib) {
+        try {
+          p.drift = compare(used(html), lib);
+        } catch (err) {
+          console.log(`::warning::Couldn't compare ${p.url} with the library: ${err.message}`);
+        }
+      }
       rmSync(file);
       p.png = `${p.slug}.png`;
       run('npx', ['-y', `playwright@${env.PLAYWRIGHT_VERSION}`, 'screenshot', '--channel', 'chrome', '--viewport-size', `${width},900`,
@@ -90,24 +126,48 @@ function main() {
     pages.push(p);
   }
   writeFileSync(join(OUT, 'pages.json'), JSON.stringify(pages, null, 2));
-  writeFileSync(join(OUT, 'index.html'), report(pages, base));
-  if (env.BASE_REF) writeFileSync(join(OUT, 'comment.md'), comment(pages, base));
+  writeFileSync(join(OUT, 'index.html'), report(pages, base, lib));
+  if (env.BASE_REF) writeFileSync(join(OUT, 'comment.md'), comment(pages, base, lib));
   output('changed', pages.filter((p) => p.status === 'changed').length);
   output('failed', pages.filter((p) => p.error).length);
+  output('drift', pages.reduce((sum, p) => sum + (p.drift ? Object.values(p.drift).reduce((n, list) => n + (list?.length || 0), 0) : 0), 0));
 }
 
+const drift = (d) => {
+  const lists = details(d);
+  if (!lists.length) return '<div class="drift">Everything on this page is in the library.</div>';
+  return `<div class="drift">${lists.map(([heading, items]) => `<b>${esc(heading)}</b><ul>${items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>`).join('')}</div>`;
+};
 const status = (p) => p.error ? `failed: ${p.error}` : p.status || '';
 const where = () => env.HEAD_SHA ? ` at ${env.HEAD_SHA.slice(0, 7)}` : '';
 
-function comment(pages, base) {
+const md = (s) => String(s).replace(/[|<>`*_[\]$]/g, (c) => `\\${c}`);
+
+function comment(pages, base, lib) {
   const lines = ['<!-- lofting-action -->', `**Lofting** captured ${pages.length} page${pages.length === 1 ? '' : 's'}${where()}.`, ''];
   lines.push(base ? `Compared with the last run on \`${env.BASE_REF}\`:` : `No earlier run on \`${env.BASE_REF}\` to compare with yet.`, '');
-  lines.push('| Page | Since `' + env.BASE_REF + '` |', '| --- | --- |');
-  for (const p of pages) lines.push(`| ${p.url} | ${status(p) || 'not compared'} |`);
+  lines.push('| Page | Since `' + env.BASE_REF + '` |' + (lib ? ' Not in the library |' : ''), '| --- | --- |' + (lib ? ' --- |' : ''));
+  for (const p of pages) lines.push(`| ${p.url} | ${status(p) || 'not compared'} |` + (lib ? ` ${p.drift ? summary(p.drift) : ''} |` : ''));
+  if (lib) {
+    lines.push('', md(lib.about), ...lib.notes.map((note) => `- ${md(note)}`));
+    // shortcut: five lines a kind, to keep the comment short; the report lists them all. A colour is in code, or GitHub
+    // reads #123456 as an issue's number.
+    const more = [];
+    for (const p of pages.filter((p) => p.drift && details(p.drift).length)) {
+      more.push('', `<details><summary>${esc(p.url)}: ${summary(p.drift)}</summary>`, '');
+      for (const [heading, items] of details(p.drift)) {
+        more.push(`${heading}:`, ...items.slice(0, 5).map((i) => `- ${md(i).replace(/^#[0-9a-f]+/, '`$&`')}`), ...(items.length > 5 ? [`- and ${items.length - 5} more in the report`] : []), '');
+      }
+      more.push('</details>');
+    }
+    // GitHub refuses a comment over 65,536 characters.
+    if (more.join('\n').length < 50000) lines.push(...more);
+    else lines.push('', 'The report lists what each page uses that the library hasn\'t got.');
+  }
   return lines.join('\n') + '\n';
 }
 
-function report(pages, base) {
+function report(pages, base, lib) {
   const cards = pages.map((p) => `
 <section>
   <header>
@@ -115,6 +175,7 @@ function report(pages, base) {
     ${status(p) ? `<span class="tag ${p.error ? 'failed' : esc(p.status.replace(' ', '-'))}">${esc(status(p))}</span>` : ''}
     ${p.error ? '' : `<button data-slug="${esc(p.slug)}">Copy into Figma</button>`}
   </header>
+  ${p.drift ? drift(p.drift) : ''}
   ${p.png && !p.error ? `<div class="shot"><img src="${esc(p.png)}" alt="Screenshot of ${esc(p.url)}" loading="lazy"></div>` : ''}
 </section>`).join('');
   return `<!DOCTYPE html>
@@ -134,12 +195,14 @@ function report(pages, base) {
   .changed { background: #fde8c8; } .new { background: #d8ecff; } .failed { background: #fbd5d5; }
   .shot { max-height: 480px; overflow: auto; border: 1px solid #ddd; margin-top: 12px; }
   .shot img { width: 100%; display: block; }
+  .drift { margin-top: 8px; font-size: 14px; } .drift ul { margin: 2px 0 8px; } .note { color: #8a4b00; }
 </style>
 </head>
 <body>
 <h1>Lofting report</h1>
 <p>${pages.length} page${pages.length === 1 ? '' : 's'} from ${esc(env.GITHUB_REPOSITORY || 'this run')}${esc(where())}${base ? `, compared with the last run on ${esc(env.BASE_REF)}` : ''}.
 Click <b>Copy into Figma</b>, then paste into a Figma file with Cmd+V (Ctrl+V on Windows). The page arrives as editable layers.</p>
+${lib ? `<p>${esc(lib.about)}</p>${lib.notes.map((note) => `<p class="note">${esc(note)}</p>`).join('')}` : ''}
 ${cards}
 <script>
 window.snapshots = {};
@@ -180,4 +243,7 @@ for (const b of document.querySelectorAll('button[data-slug]')) {
 `;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main();
+if (import.meta.url === `file://${process.argv[1]}`) main().catch((err) => {
+  console.log(`::error::${err.message}`);
+  process.exit(1);
+});
