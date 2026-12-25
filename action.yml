@@ -32,7 +32,7 @@ inputs:
   lofting-version:
     description: The version of the lofting npm package to capture with.
     required: false
-    default: 0.1.6
+    default: 0.1.7
   github-token:
     description: Reads the base branch's last run and writes the pull request comment.
     required: false
