@@ -7,7 +7,7 @@ branding:
 
 inputs:
   urls:
-    description: The pages to capture, one per line. Full addresses, or paths joined to base-url.
+    description: The pages to capture, one per line (not comma-separated, since an address can hold commas). Full addresses, or paths joined to base-url.
     required: true
   base-url:
     description: The address the paths in urls are joined to, such as a preview deploy's address.
@@ -18,7 +18,7 @@ inputs:
     required: false
     default: '1440'
   comment:
-    description: On a pull request, comment with the pages and which changed since the base branch's last run.
+    description: On a pull request, comment with the pages and which changed since the base branch's last run. Skipped on pull requests from forks, whose token can't comment.
     required: false
     default: 'true'
   pages:
@@ -82,7 +82,14 @@ runs:
         path: ${{ runner.temp }}/lofting-report
         if-no-files-found: error
 
-    - if: inputs.comment == 'true' && github.event_name == 'pull_request'
+    # A pull request from a fork gets a read-only token, so commenting would fail with 403 and fail the job.
+    - if: inputs.comment == 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+      shell: bash
+      run: echo "::notice::Lofting didn't comment, as this pull request comes from a fork and its token can't comment. The report is at $ARTIFACT_URL"
+      env:
+        ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+
+    - if: inputs.comment == 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
       shell: bash
       run: |
         body="$(cat "$OUT/comment.md")

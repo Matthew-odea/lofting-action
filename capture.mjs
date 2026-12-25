@@ -20,6 +20,18 @@ export function page(entry, base) {
   return { url: url.href, key, slug };
 }
 
+// The urls input's pages, one per line (an address can hold commas: ?tags=a,b). Two pages whose names would match (/a/b
+// and /a-b, /blog and /blog/, /About and /about on a Mac runner) get -2, -3 and so on, so neither overwrites the other.
+export function pagesOf(urls, base) {
+  const used = new Set();
+  return urls.split('\n').map((s) => s.trim()).filter(Boolean).map((entry) => {
+    const p = page(entry, base);
+    for (let n = 2, slug = p.slug; used.has(p.slug.toLowerCase()); n++) p.slug = `${slug}-${n}`;
+    used.add(p.slug.toLowerCase());
+    return p;
+  });
+}
+
 // Downloads the screenshots of the last successful run of this workflow on the base branch, if there is one.
 function baseRun() {
   if (!env.BASE_REF) return null;
@@ -51,14 +63,13 @@ function differs(a, b) {
 }
 
 function main() {
-  const entries = env.URLS.split(/[\n,]/).map((s) => s.trim()).filter(Boolean);
+  const entries = pagesOf(env.URLS, env.BASE_URL);
   if (!entries.length) throw new Error('Give at least one page in the urls input.');
   rmSync(OUT, { recursive: true, force: true });
   mkdirSync(join(OUT, 'snapshots'), { recursive: true });
   const base = baseRun();
   const pages = [];
-  for (const entry of entries) {
-    const p = page(entry, env.BASE_URL);
+  for (const p of entries) {
     console.log(`Capturing ${p.url}`);
     try {
       const file = join(OUT, `${p.slug}.html`);
