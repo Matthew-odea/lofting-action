@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Drift report: with `figma-file` and `figma-token`, or a `tokens` file, the report and comment list each page's colours, text styles and components that the library hasn't got.
 - A `drift` output counting them.
 
+### Changed
+- Captures with lofting 0.1.9 by default.
+
 ## 1.0.1 - 2026-12-25
 ### Changed
 - Captures with lofting 0.1.7 by default.
