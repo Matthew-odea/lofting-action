@@ -32,7 +32,7 @@ inputs:
   lofting-version:
     description: The version of the lofting npm package to capture with.
     required: false
-    default: 0.1.7
+    default: 0.1.9
   figma-file:
     description: A Figma library file's link or key. Each page's colours, text styles and UI components are compared with the library's published styles and components (and colour variables, on Figma's Enterprise plan). Needs figma-token.
     required: false
