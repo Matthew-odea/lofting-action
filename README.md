@@ -71,7 +71,7 @@ jobs:
 | `comment` | `true` | Comment on pull requests. Skipped, with a notice, on pull requests from forks, whose token can't comment |
 | `pages` | `false` | Also deploy the report to GitHub Pages (not from pull requests). Needs `pages: write` and `id-token: write`, and Pages set to deploy from GitHub Actions |
 | `artifact-name` | `lofting-report` | The name the report is uploaded as |
-| `lofting-version` | `0.1.9` | The `lofting` npm package's version |
+| `lofting-version` | `0.1.11` | The `lofting` npm package's version |
 | `figma-file` | | A Figma library's link or key, to compare each page with (see [Drift report](#drift-report)). Needs `figma-token` |
 | `figma-token` | | A Figma personal access token that can read `figma-file`, from a secret |
 | `tokens` | | A JSON file in your repository of colours, text styles and component names to compare each page with. Needs `actions/checkout` first |
